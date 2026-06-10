@@ -28,9 +28,8 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (the demo needs none; ignore any that get created locally)
 .env*
-!.env.sample
 
 # typescript
 *.tsbuildinfo

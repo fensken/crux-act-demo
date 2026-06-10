@@ -8,7 +8,6 @@ import {
   EyeIcon,
   FlaskIcon,
   ShieldCheckIcon,
-  SparkleIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
 import {
@@ -25,7 +24,6 @@ import {
   PRIORITY_LABEL,
   stripActBlock,
   TYPE_LABEL,
-  type Classification,
   type Classifier,
   type Priority,
   type WorkType,
@@ -154,29 +152,28 @@ function ClassifySection() {
             <Textarea id="pg-body" rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <ClassifierCard
-              title="heuristicClassifier"
-              subtitle="built-in rules, ships with the package"
+              title="Built-in rules"
+              subtitle="the classifier that ships with crux-act"
               type={h.type}
               priority={h.priority}
               active={engine === "heuristic"}
               onClick={() => setEngine("heuristic")}
             />
             <ClassifierCard
-              title="mockLlmClassifier"
-              subtitle="a swapped-in custom reader"
+              title="AI reader (simulated)"
+              subtitle="what a smarter model would infer"
               type={m.type}
               priority={m.priority}
               active={engine === "mockLlm"}
               onClick={() => setEngine("mockLlm")}
             />
-            <AiClassifierCard subject={subject} body={body} />
           </div>
           <p className="text-xs text-muted-foreground">
-            Three readers, same message. The first two run in your browser; <strong>aiClassifier</strong> is a
-            real model running server-side. Swapping engines is a one-line change (
-            <code className="font-mono">opts.classify</code>) — nothing downstream notices.
+            Two readers, same message — tap one to use it for the result below. Both run instantly in your
+            browser. In a real app you&rsquo;d drop in an actual model the exact same way: one line,{" "}
+            <code className="font-mono">ingestEnvelope(env, {"{ classify }"})</code>, with nothing else changed.
           </p>
         </CardContent>
       </Card>
@@ -269,98 +266,6 @@ function ClassifierCard({
         <PriorityBadge priority={priority} />
       </div>
     </button>
-  )
-}
-
-// A real LLM behind the same Classifier seam. Posts to /api/v1/classify, which
-// calls the Vercel AI Gateway and feeds the result to ingestEnvelope via
-// opts.classify. Degrades gracefully when no AI_GATEWAY_API_KEY is configured.
-type RunState =
-  | { phase: "idle" }
-  | { phase: "busy" }
-  | { phase: "error"; message: string }
-  | { phase: "done"; classification: Classification }
-
-function AiClassifierCard({ subject, body }: { subject: string; body: string }) {
-  const [info, setInfo] = React.useState<{ available: boolean; model: string } | null>(null)
-  const [run, setRun] = React.useState<RunState>({ phase: "idle" })
-  const available = info?.available ?? false
-
-  // Learn up-front whether the live classifier is configured + which model.
-  React.useEffect(() => {
-    let active = true
-    fetch("/api/v1/classify")
-      .then((r) => r.json())
-      .then((j) => active && setInfo({ available: !!j.available, model: String(j.model ?? "") }))
-      .catch(() => active && setInfo({ available: false, model: "" }))
-    return () => {
-      active = false
-    }
-  }, [])
-
-  async function classify() {
-    setRun({ phase: "busy" })
-    try {
-      const res = await fetch("/api/v1/classify", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ subject: subject || undefined, body }),
-      })
-      const json = (await res.json()) as {
-        available?: boolean
-        ok?: boolean
-        error?: string
-        classification?: Classification
-      }
-      if (json.available === false) {
-        setInfo((p) => (p ? { ...p, available: false } : { available: false, model: "" }))
-        setRun({ phase: "idle" })
-      } else if (!json.ok || !json.classification) {
-        setRun({ phase: "error", message: json.error ?? "failed" })
-      } else {
-        setRun({ phase: "done", classification: json.classification })
-      }
-    } catch {
-      setRun({ phase: "error", message: "request failed" })
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border border-rose-500/30 bg-rose-500/[0.03] p-3 text-left">
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-xs">aiClassifier</span>
-        <SparkleIcon className="size-4 text-rose-500" weight="fill" />
-      </div>
-      <span className="text-xs text-muted-foreground">a real LLM, server-side</span>
-      {run.phase === "done" ? (
-        <div className="flex flex-wrap gap-1.5">
-          <IntentBadge type={run.classification.type} />
-          <PriorityBadge priority={run.classification.priority} />
-        </div>
-      ) : !available ? (
-        <span className="text-xs text-muted-foreground">
-          Set <code className="font-mono">AI_GATEWAY_API_KEY</code> to enable.
-        </span>
-      ) : run.phase === "error" ? (
-        <span className="text-xs break-words text-destructive">{run.message}</span>
-      ) : null}
-      <div className="mt-auto space-y-1.5">
-        <Button
-          size="sm"
-          variant="outline"
-          className="w-fit"
-          disabled={run.phase === "busy" || !available || !body.trim()}
-          onClick={classify}
-        >
-          {run.phase === "busy" ? "Classifying…" : run.phase === "done" ? "Re-run AI" : "Run AI"}
-        </Button>
-        {info?.model ? (
-          <div className="truncate font-mono text-[10px] text-muted-foreground" title={info.model}>
-            model · {info.model}
-          </div>
-        ) : null}
-      </div>
-    </div>
   )
 }
 
